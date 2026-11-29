@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Merry Christmas · 冰蓝粒子圣诞树</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #01060d;
+    /* 深蓝夜空：灯塔式的冷色晕 */
+    background-image:
+      radial-gradient(130% 85% at 50% 42%, #0b2138 0%, #061424 42%, #01060d 100%),
+      radial-gradient(62% 42% at 50% 94%, rgba(255, 176, 96, .14) 0%, rgba(255, 150, 70, .05) 45%, transparent 72%);
+  }
+
+  canvas { position: fixed; inset: 0; display: block; }
+
+  /* ===== 背景极光：三层缓慢流动的冷色光幕 ===== */
+  #aurora {
+    position: fixed; inset: -10% -10% -10% -10%;
+    z-index: 0; pointer-events: none;
+    filter: blur(70px);
+    opacity: .55;
+    mix-blend-mode: screen;
+  }
+  #aurora span {
+    position: absolute; display: block; border-radius: 50%;
+    will-change: transform, opacity;
+  }
+  #aurora .a1 {
+    left: 8%; top: 8%; width: 46%; height: 62%;
+    background: radial-gradient(closest-side, rgba(56,150,255,.55), rgba(30,90,190,.16) 60%, transparent 100%);
+    animation: drift1 26s ease-in-out infinite;
+  }
+  #aurora .a2 {
+    right: 4%; top: 2%; width: 40%; height: 56%;
+    background: radial-gradient(closest-side, rgba(120,220,255,.40), rgba(40,140,210,.12) 62%, transparent 100%);
+    animation: drift2 32s ease-in-out infinite;
+  }
+  #aurora .a3 {
+    left: 30%; bottom: -6%; width: 52%; height: 40%;
+    background: radial-gradient(closest-side, rgba(90,180,255,.30), rgba(20,70,150,.10) 65%, transparent 100%);
+    animation: drift1 40s ease-in-out infinite reverse;
+  }
+  @keyframes drift1 {
+    0%,100% { transform: translate3d(0,0,0) scale(1); opacity: .75; }
+    50%     { transform: translate3d(4%,-3%,0) scale(1.12); opacity: 1; }
+  }
+  @keyframes drift2 {
+    0%,100% { transform: translate3d(0,0,0) scale(1.05); opacity: .9; }
+    50%     { transform: translate3d(-5%,4%,0) scale(.94); opacity: .6; }
+  }
+
+  #gl   { z-index: 1; touch-action: none; }
+  #snow { z-index: 2; pointer-events: none; }
+
+  /* ===== 左上角文字（对应原代码里 font.render 的两行）===== */
+  #titles {
+    position: fixed;
+    z-index: 3;
+    left: clamp(18px, 2.6vw, 46px);
+    top: 33.3vh;
+    pointer-events: none;
+    opacity: 0;
+    animation: fadeIn 1.6s .4s ease forwards;
+  }
+
+  #titles .line1,
+  #titles .line2 {
+    display: block;
+    font-family: "Didot", "Optima", "Songti SC", "Times New Roman", Georgia, serif;
+    font-size: clamp(20px, 4.6vh, 46px);
+    line-height: 1.2;
+    letter-spacing: .16em;
+    color: #f4faff;
+    text-shadow: 0 0 14px rgba(150, 210, 255, .75), 0 0 42px rgba(70, 150, 255, .35);
+    white-space: nowrap;
+  }
+
+  #titles .line2 {
+    margin-top: .18em;
+    font-size: clamp(17px, 3.4vh, 34px);
+    color: #ffe1b0;
+    letter-spacing: .22em;
+    text-shadow: 0 0 14px rgba(255, 190, 110, .65), 0 0 38px rgba(255, 150, 60, .22);
+  }
+
+  #titles .line2::after {
+    content: "";
+    display: block;
+    width: 72%; height: 1px;
+    margin-top: .55em;
+    background: linear-gradient(90deg, rgba(255, 206, 130, .85), rgba(150, 210, 255, .55) 55%, rgba(120,190,255,.12));
+  }
+
+  /* ===== 底部提示，几秒后自动淡出 ===== */
+  #hint {
+    position: fixed;
+    z-index: 3;
+    left: clamp(18px, 2.6vw, 46px);
+    bottom: 6vh;
+    font: 400 12px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    letter-spacing: .14em;
+    color: rgba(215, 232, 255, .62);
+    text-shadow: 0 0 6px rgba(0, 0, 0, .9), 0 1px 3px rgba(0, 0, 0, .9);
+    pointer-events: none;
+    transition: opacity 1.2s ease;
+  }
+  #hint.hide { opacity: 0; }
+
+  #credit {
+    position: fixed;
+    z-index: 3;
+    right: 14px;
+    bottom: 12px;
+    font: 400 10px/1.4 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: rgba(200, 220, 255, .22);
+    pointer-events: none;
+  }
+
+  @media (max-width: 700px) {
+    #titles { top: 9vh; }
+    #titles .line1 { font-size: clamp(18px, 7.0vw, 34px); }
+    #titles .line2 { font-size: clamp(13px, 4.6vw, 22px); }
+  }
+
+  @keyframes fadeIn { to { opacity: 1; } }
+
+  /* WebGL 不可用时的兜底 */
+  #fallback {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    display: none;
+    place-items: center;
+    padding: 24px;
+    text-align: center;
+    font: 400 14px/1.9 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #9fb6cc;
+    background: #000;
+  }
+  #fallback .big { font-size: 20px; color: #fff; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+
+<div id="aurora"><span class="a1"></span><span class="a2"></span><span class="a3"></span></div>
+<canvas id="gl"></canvas>
+<canvas id="snow"></canvas>
+
+<div id="titles">
+  <span class="line1" id="line1">Merry Christmas</span>
+  <span class="line2" id="line2">2026</span>
+</div>
+
+<div id="hint">拖动旋转 · 轻点会让雪花绽开</div>
+<div id="credit">ZekangLi-Zico / Christmas-Tree · 冰蓝版</div>
+
+<div id="fallback">
+  <div>
+    <div class="big">这个浏览器没有开启 WebGL</div>
+    可以换 Chrome / Edge / Safari 打开本文件，或在浏览器设置里开启硬件加速。
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* =====================================================================
+ *  可调参数 —— 想改效果只需要动这里
+ *  原版是 Python + Pygame（tree.py），这里按相同的算法用 WebGL 重写
+ * ===================================================================== */
+const CONFIG = {
+  line1: "Merry Christmas",
+  line2: "Thomas",          // 收树的人
+
+  treeHeight: 12.0,       // TREE_HEIGHT
+  camDist:    15.3,       // CAM_DIST
+  camHeight:  6.3,        // CAM_HEIGHT
+  pitch:     -0.25,       // PITCH（负角度 = 俯视）
+
+  points: {               // 粒子数量
+    tree:   50000,
+    ground: 1600,
+    star:   1200,
+    heart:  1000,
+    ornament: 120,       // 树上较大的冰蓝灯珠（额外加一层光晕）
+    bauble:  30,         // 金/红/绿圣诞球，单独一遍画，颜色不会被蓝光吃掉
+    topstar: 1200,       // 树顶金色星星
+    garland: 4600,        // 金色花环
+    gift:       0,       // 树下的礼物盒
+    snowfield: 2000,     // 雪地
+    snow:   10
+  },
+
+  speed:    0.0045,       // 每帧旋转角（以 60fps 为基准，已按真实帧间隔换算）
+  twinkle:  0.16,         // 闪烁强度，0 = 完全不闪
+  glow:     0.80,         // 单点不透明度，越小越通透
+  bloom:    0.024,        // 额外叠一层放大 2.8 倍的光晕，0 = 关掉
+  breathe:  0.18,          // 整体呼吸的强弱
+  autoRotate: true
+};
+
+/* 文字 */
+document.getElementById("line1").textContent = CONFIG.line1;
+document.getElementById("line2").textContent = CONFIG.line2;
+
+/* =====================================================================
+ *  工具函数
+ * ===================================================================== */
+const TAU = Math.PI * 2;
+const rnd  = () => Math.random();
+const uni  = (a, b) => a + Math.random() * (b - a);
+const irnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));   // 含两端
+function gauss(mu, sigma) {                                            // 正态分布（替代 random.gauss）
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return mu + sigma * Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v);
+}
+
+/* =====================================================================
+ *  1. 生成圣诞树粒子  —— 对应 tree.py 的 gen_tree_points()
+ *     70% 螺旋灯带 + 30% 随机填充，底部密、顶部稀
+ * ===================================================================== */
+function genTreePoints(n, H) {
+  const pos = [], col = [];
+  const loops = 7;
+  const spiralN = Math.floor(n * 0.60);
+
+  // —— 70%：螺旋灯带
+  for (let i = 0; i < spiralN; i++) {
+    const u = rnd();
+    const h = Math.pow(u, 1.6);
+    const y = H * h + 0.2;
+
+    let baseR = Math.pow(1 - h, 1.1) * 3.2;
+    const wave = Math.max(0, Math.sin((h * 6.8 + 0.15) * TAU));
+    baseR *= 1 + 0.36 * wave;
+    baseR *= 0.82 + 0.18 * Math.min(1, h / 0.30);
+
+    const t = u * loops * TAU;
+    const angle = t + uni(-0.26, 0.26);
+    const r = baseR * uni(0.85, 1.08);
+
+    const x = Math.cos(angle) * r;
+    const z = Math.sin(angle) * r;
+
+    let boost = 1 - Math.abs(h - 0.55) * 1.5;
+    boost = Math.max(0.15, boost);
+
+    // 冷蓝 → 冰白：底部深一档，顶部亮起来
+    const t2 = Math.min(1, h);
+    let cr = 96 + 62 * t2 + 20 * boost,
+        cg = 180 + 44 * t2 + 6 * boost,
+        cb = 255;
+
+    cr = Math.min(255, cr + irnd(-14, 16));
+    cg = Math.min(255, cg + irnd(-10, 12));
+
+    if (rnd() < 0.07) {                       // 少量更亮的冷白灯点
+      cr = 210 + irnd(0, 25);
+      cg = 238 + irnd(0, 12);
+      cb = 255;
+    } else if (rnd() < 0.10) {                // 暖金小灯泡
+      cr = 255; cg = 206 + irnd(-8, 14); cb = 132 + irnd(-10, 24);
+    }
+
+    pos.push(x, y, z);
+    col.push(cr, cg, cb, rnd());              // 第 4 个通道 = 闪烁相位
+  }
+
+  // —— 30%：随机填充，让轮廓更"毛茸茸"
+  const fillN = n - spiralN;
+  for (let i = 0; i < fillN; i++) {
+    const h = Math.pow(rnd(), 1.9);
+    const y = H * h + 0.2 + uni(-0.08, 0.08);
+
+    let baseR = Math.pow(1 - h, 1.05) * 3.15;
+    const wave = Math.max(0, Math.sin((h * 6.8 + 0.15) * TAU));
+    baseR *= 1 + 0.40 * wave;
+
+    const r = baseR * Math.pow(rnd(), 1.15);   // 往里收一点，别散成一团雾
+    const angle = rnd() * TAU;
+
+    const x = Math.cos(angle) * r + uni(-0.08, 0.08);
+    const z = Math.sin(angle) * r + uni(-0.08, 0.08);
+
+    const t2 = Math.min(1, h);
+    pos.push(x, y, z);
+    col.push(
+      Math.min(235, 78 + 52 * t2 + irnd(-10, 12)),
+      Math.min(245, 150 + 44 * t2 + irnd(-10, 12)),
+      248, rnd()
+    );
+  }
+
+  return [pos, col];
+}
+
+/* =====================================================================
+ *  2. 地面光环  —— 对应 gen_ground_points()
+ * ===================================================================== */
+function genGroundPoints(n) {
+  const pos = [], col = [];
+  const rings = [3.1, 3.8, 4.6, 5.5];
+
+  for (let i = 0; i < n; i++) {
+    const ring = rings[Math.floor(rnd() * rings.length)];
+    const r = gauss(ring, 0.3);
+    const theta = rnd() * TAU;
+
+    pos.push(Math.cos(theta) * r, -0.25, Math.sin(theta) * r);
+
+    if (rnd() < 0.15) {
+      const c = irnd(235, 255);
+      col.push(c, c, 255, rnd());
+    } else if (rnd() < 0.05) {
+      col.push(255, irnd(185, 215), irnd(120, 150), rnd());   // 金色烛点
+    } else {
+      col.push(irnd(70, 125), irnd(150, 200), 255, rnd());
+    }
+  }
+  return [pos, col];
+}
+
+/* =====================================================================
+ *  3. 空中亮点  —— 对应 gen_star_points()
+ * ===================================================================== */
+function genStarPoints(n) {
+  const pos = [], col = [];
+  for (let i = 0; i < n; i++) {
+    pos.push(uni(-18, 18), uni(3, 18), uni(-18, 18));
+    const b = irnd(210, 250);
+    col.push(b, Math.min(255, b + irnd(0, 30)), 255, rnd());
+  }
+  return [pos, col];
+}
+
+/* =====================================================================
+ *  4. 树顶 3D 爱心  —— 对应 gen_heart_points()
+ *     2D 心形隐式方程 (x²+y²-1)³ - x²y³ ≤ 0 采样，再加一点厚度
+ * ===================================================================== */
+function genHeartPoints(n, H) {
+  const pos = [], col = [];
+  const scale = 0.82;
+  const topY = H + 0.38;   // 略微抬高，让爱心清楚地浮在树顶
+
+  while (pos.length / 3 < n) {
+    const x = uni(-1.3, 1.3);
+    const y = uni(-1.4, 1.4);
+
+    const f = Math.pow(x * x + y * y - 1, 3) - x * x * (y * y * y);
+    if (f > 0) continue;
+
+    const wx = x * scale * 0.8;
+    const wy = topY + (y + 1.0) * scale * 0.5;
+    const wz = uni(-0.18, 0.18);
+
+    const dist = Math.hypot(x, y);
+    const factor = Math.max(0.35, 1.15 - 0.5 * dist);
+    const r = Math.round(155 + 70 * factor);
+    let g = Math.round(214 + 36 * factor);
+    let b = 255;
+    g = Math.max(180, Math.min(255, g));
+
+    pos.push(wx, wy, wz);
+    col.push(r, g, b, rnd());
+  }
+  return [pos, col];
+}
+
+/* =====================================================================
+ *  5. 树上灯珠  —— 比普通粒子大一圈的冰蓝球，单独一层光晕
+ * ===================================================================== */
+function genOrnamentPoints(n, H) {
+  const pos = [], col = [];
+  for (let i = 0; i < n; i++) {
+    const h = uni(0.06, 0.93);
+    const y = H * h + 0.2;
+
+    let baseR = Math.pow(1 - h, 1.1) * 3.2;
+    const wave = Math.max(0, Math.sin((h * 6.8 + 0.15) * TAU));
+    baseR *= 1 + 0.36 * wave;
+    baseR *= 0.82 + 0.18 * Math.min(1, h / 0.30);
+
+    const angle = rnd() * TAU;
+    const r = baseR * uni(0.92, 1.10);
+
+    const pick = rnd();
+    if (pick < 0.42)      col.push(210, 238, 255, rnd());   // 冰白（主色）
+    else if (pick < 0.72) col.push(120, 190, 255, rnd());   // 深蓝
+    else if (pick < 0.78) col.push(255, 255, 255, rnd());   // 纯白高光
+    else if (pick < 0.88) col.push(255, 206, 118, rnd());   // 香槟金
+    else if (pick < 0.94) col.push(255, 96, 104, rnd());    // 圣诞红
+    else                  col.push(122, 226, 158, rnd());   // 松枝绿
+
+    pos.push(Math.cos(angle) * r, y, Math.sin(angle) * r);
+  }
+  return [pos, col];
+}
+
+/* =====================================================================
+ *  6. 彩色圣诞球  —— 香槟金 / 圣诞红 / 松枝绿 / 少量冰白
+ * ===================================================================== */
+function genBaublePoints(n, H) {
+  const pos = [], col = [];
+  const palette = [
+    [255, 190, 74],    // 香槟金
+    [255, 190, 74],
+    [255, 84, 92],     // 圣诞红
+    [255, 84, 92],
+    [96, 220, 142],    // 松枝绿
+    [96, 220, 142],
+    [206, 238, 255]    // 冰白（跟主色呼应）
+  ];
+  for (let i = 0; i < n; i++) {
+    const h = uni(0.10, 0.90);
+    const y = H * h + 0.2;
+    let baseR = Math.pow(1 - h, 1.1) * 3.2;
+    const wave = Math.max(0, Math.sin((h * 6.8 + 0.15) * TAU));
+    baseR *= 1 + 0.36 * wave;
+    baseR *= 0.82 + 0.18 * Math.min(1, h / 0.30);
+
+    const angle = rnd() * TAU;
+    const r = baseR * uni(1.0, 1.12);        // 贴在轮廓外一点点，转起来更显眼
+    const c = palette[i % palette.length];
+
+    pos.push(Math.cos(angle) * r, y, Math.sin(angle) * r);
+    col.push(c[0], c[1], c[2], rnd());
+  }
+  return [pos, col];
+}
+
+/* =====================================================================
+ *  7. 树顶金色星星  —— 五角星，中心亮、尖角偏暖橙
+ * ===================================================================== */
+function genTopStar(n, H) {
+  const pos = [], col = [];
+  const CY = H + 0.94, R = 1.02, r2 = 0.44;
+  const vert = [];
+  for (let k = 0; k < 10; k++) {
+    const a = -Math.PI / 2 + k * Math.PI / 5;
+    const rad = (k % 2 === 0) ? R : r2;
+    vert.push([Math.cos(a) * rad, Math.sin(a) * rad]);
+  }
+  const inside = (x, y) => {
+    let c = false;
+    for (let i = 0, j = 9; i < 10; j = i++) {
+      const [xi, yi] = vert[i], [xj, yj] = vert[j];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) c = !c;
+    }
+    return c;
+  };
+
+  let guard = 0;
+  while (pos.length / 3 < n && guard < n * 8) {
+    guard++;
+    const x = uni(-R, R), y = uni(-R, R);
+    if (!inside(x, y)) continue;
+    const d = Math.hypot(x, y) / R;             // 0 中心 → 1 尖角
+    const z = uni(-0.09, 0.09);
+    pos.push(x, CY + y, z);
+    col.push(
+      255,
+      Math.round(206 - 26 * d) + irnd(-5, 6),
+      Math.round(126 - 28 * d) + irnd(-6, 8),
+      rnd()
+    );
+  }
+  return pos.length ? [pos, col] : [[], []];
+}
+
+/* =====================================================================
+ *  7.5 金色花环  —— 两条贴着树身的金链，掺几颗红珠
+ * ===================================================================== */
+function genGarlandPoints(n, H) {
+  const pos = [], col = [];
+  const strands = [0, Math.PI * 1.02];
+  const per = Math.floor(n / strands.length);
+
+  for (const phase of strands) {
+    for (let i = 0; i < per; i++) {
+      const u = rnd();
+      const h = 0.05 + Math.pow(u, 1.5) * 0.90;
+      const y = H * h + 0.2;
+
+      let baseR = Math.pow(1 - h, 1.1) * 3.2;
+      const wave = Math.max(0, Math.sin((h * 6.8 + 0.15) * TAU));
+      baseR *= 1 + 0.36 * wave;
+
+      const t = u * 5.5 * TAU;
+      const angle = t + phase + uni(-0.05, 0.05);
+      const r = baseR * uni(0.92, 0.99);
+
+      const pick = rnd();
+      if (pick < 0.035)      col.push(236, 78, 84, rnd());      // 红珠
+      else if (pick < 0.10)  col.push(255, 244, 216, rnd());    // 高光
+      else                   col.push(255, 214 + irnd(-12, 14), 150 + irnd(-16, 16), rnd());
+
+      pos.push(Math.cos(angle) * r, y, Math.sin(angle) * r);
+    }
+  }
+  return [pos, col];
+}
+
+/* =====================================================================
+ *  8. 树下的礼物盒  —— 立方体外壳 + 金色缎带
+ * ===================================================================== */
+function genGiftPoints(n, H) {
+  const pos = [], col = [];
+  const boxes = [
+    { x:  4.9, z:  1.4, w: 1.40, h: 1.18, c: [214, 62, 72] },
+    { x: -5.0, z:  1.0, w: 1.20, h: 1.00, c: [72, 160, 96] },
+    { x:  2.4, z: -2.4, w: 1.10, h: 0.90, c: [236, 178, 66] },
+    { x: -2.6, z:  2.2, w: 1.00, h: 0.82, c: [212, 66, 76] }
+  ];
+  const RIB = [255, 226, 168];
+
+  const per = Math.floor(n / boxes.length);
+  for (const b of boxes) {
+    const hw = b.w / 2;
+    for (let i = 0; i < per; i++) {
+      const side = irnd(0, 5);
+      let x, y, z;
+      if (side === 0) {            // 顶面
+        x = b.x + uni(-hw, hw); z = b.z + uni(-hw, hw); y = b.h;
+      } else if (side === 1) {
+        x = b.x + uni(-hw, hw); z = b.z + uni(-hw, hw); y = 0;
+      } else {
+        const face = side - 2;     // 0..3 四面
+        const t = uni(-hw, hw);
+        y = uni(0.02, b.h);
+        if (face === 0)      { x = b.x + hw; z = b.z + t; }
+        else if (face === 1) { x = b.x - hw; z = b.z + t; }
+        else if (face === 2) { x = b.x + t;  z = b.z + hw; }
+        else                 { x = b.x + t;  z = b.z - hw; }
+      }
+      const ribbed = Math.abs(x - b.x) < 0.13 || Math.abs(z - b.z) < 0.13;
+      if (ribbed) col.push(RIB[0], RIB[1], RIB[2], rnd());
+      else        col.push(b.c[0] + irnd(-12, 12), b.c[1] + irnd(-12, 12), b.c[2] + irnd(-12, 12), rnd());
+      pos.push(x, y, z);
+    }
+  }
+  return [pos, col];
+}
+
+/* =====================================================================
+ *  9. 雪地  —— 一圈低矮的雪面，让树站得住
+ * ===================================================================== */
+function genSnowField(n) {
+  const pos = [], col = [];
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * TAU;
+    const rad = 1.9 + Math.pow(rnd(), 0.72) * 8.8;
+    const h = -0.32 + Math.sin(a * 3.1) * 0.12 + uni(-0.16, 0.16);
+    pos.push(Math.cos(a) * rad, h, Math.sin(a) * rad);
+    const b = Math.round(74 + 86 * Math.random() - rad * 4.4);
+    col.push(Math.max(46, b - 18), Math.max(66, b), 200 + irnd(0, 55), rnd());
+  }
+  return [pos, col];
+}
+
+/* =====================================================================
+ *  WebGL 初始化
+ * ===================================================================== */
+const glCanvas = document.getElementById("gl");
+const gl = glCanvas.getContext("webgl", {
+  alpha: true,
+  antialias: true,
+  depth: false,
+  premultipliedAlpha: true,
+  powerPreference: "high-performance"
+}) || glCanvas.getContext("experimental-webgl");
+
+if (!gl) {
+  document.getElementById("fallback").style.display = "grid";
+  document.getElementById("titles").style.display = "none";
+  document.getElementById("hint").style.display = "none";
+  throw new Error("WebGL unavailable");
+}
+
+const VS = `
+attribute vec3 aPos;
+attribute vec4 aCol;      // rgb + 闪烁相位
+uniform float uAngle;
+uniform float uAspect;    // 视口宽高比
+uniform float uSizeScale; // 点尺寸缩放（= 画布高 / 900）
+uniform float uZoom;      // 竖屏时整体缩小，避免树被裁掉
+uniform float uTime;
+uniform float uTwinkle;
+uniform float uSizeMul;    // 光晕那一遍会放大 2~3 倍
+uniform float uDepthMix;   // 1=带前后景深压暗，0=平涂（星星用）
+varying vec4 vCol;
+
+const float CAM_DIST   = ${CONFIG.camDist.toFixed(1)};
+const float CAM_HEIGHT = ${CONFIG.camHeight.toFixed(1)};
+const float PITCH      = ${CONFIG.pitch.toFixed(2)};
+
+void main() {
+  /* --- 绕 Y 轴旋转 --- */
+  float cosA = cos(uAngle);
+  float sinA = sin(uAngle);
+  float xz = aPos.x * cosA - aPos.z * sinA;
+  float zz = aPos.x * sinA + aPos.z * cosA;
+
+  /* --- 俯仰角 → 相机坐标 --- */
+  float cp = cos(PITCH);
+  float sp = sin(PITCH);
+  float yp = aPos.y * cp - zz * sp;
+  float zp = aPos.y * sp + zz * cp;
+
+  zp += CAM_DIST;
+  yp -= CAM_HEIGHT;
+
+  if (zp < 0.1) {                     // 在相机后面，丢弃
+    gl_Position = vec4(4.0, 4.0, 4.0, 1.0);
+    gl_PointSize = 0.0;
+    vCol = vec4(0.0);
+    return;
+  }
+
+  /* --- 透视投影：等价于原版 project_point() --- */
+  float f = (900.0 * 0.63) / zp;
+  float X = 800.0 + xz * f;           // 以 1600×900 为基准的屏幕坐标
+  float Y = 450.0 - yp * f;
+
+  gl_Position = vec4(
+    (X - 800.0) * uZoom / (450.0 * uAspect),
+    (1.0 - Y / 450.0) * uZoom,
+    0.0, 1.0
+  );
+
+  /* --- 点大小：越远越小（原版 size = max(1, 3.6 - depth*0.13)） --- */
+  float size = max(1.0, 3.6 - zp * 0.13);
+  gl_PointSize = clamp(size * uSizeScale * uZoom * 2.0 * uSizeMul, 1.0, 96.0);
+
+  /* --- 轻微呼吸闪烁 --- */
+  float tw = 1.0 + uTwinkle * sin(uTime * 2.4 + aCol.w * 6.28318);
+
+  /* --- 前后体积感：背面压暗、正面提亮，树才不散成雾 --- */
+  float ds = smoothstep(-4.2, 2.6, -zz);
+  float shade = mix(1.0, 0.42 + 0.58 * ds, uDepthMix);
+  vec3 tint = mix(vec3(1.0), mix(vec3(0.55, 0.72, 1.0), vec3(1.0), ds), uDepthMix);   // 背面偏冷蓝
+
+  vCol = vec4(aCol.rgb * tw * shade * tint, 1.0);
+}`;
+
+const FS = `
+precision mediump float;
+varying vec4 vCol;
+uniform float uAlpha;
+
+void main() {
+  vec2 c = gl_PointCoord - vec2(0.5);
+  float d = length(c);
+  if (d > 0.5) discard;
+
+  // 中心亮、边缘柔
+  float soft = smoothstep(0.5, 0.40, d);
+  float a = uAlpha * soft;
+  gl_FragColor = vec4(vCol.rgb * a, a);   // 预乘 alpha，两种混合模式都能用
+}`;
+
+function makeShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    throw new Error("Shader error: " + gl.getShaderInfoLog(s));
+  }
+  return s;
+}
+
+const prog = gl.createProgram();
+gl.attachShader(prog, makeShader(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, makeShader(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+  throw new Error("Program error: " + gl.getProgramInfoLog(prog));
+}
+gl.useProgram(prog);
+
+const loc = {
+  aPos:       gl.getAttribLocation(prog, "aPos"),
+  aCol:       gl.getAttribLocation(prog, "aCol"),
+  uAngle:     gl.getUniformLocation(prog, "uAngle"),
+  uAspect:    gl.getUniformLocation(prog, "uAspect"),
+  uSizeScale: gl.getUniformLocation(prog, "uSizeScale"),
+  uZoom:      gl.getUniformLocation(prog, "uZoom"),
+  uTime:      gl.getUniformLocation(prog, "uTime"),
+  uTwinkle:   gl.getUniformLocation(prog, "uTwinkle"),
+  uSizeMul:   gl.getUniformLocation(prog, "uSizeMul"),
+  uAlpha:     gl.getUniformLocation(prog, "uAlpha"),
+  uDepthMix:  gl.getUniformLocation(prog, "uDepthMix")
+};
+
+/* =====================================================================
+ *  把所有粒子合并成两个大数组，一次性上传显卡
+ * ===================================================================== */
+const H = CONFIG.treeHeight;
+const parts = [
+  genSnowField(CONFIG.points.snowfield),      // 雪地最先画，落在最后面
+  genTreePoints(CONFIG.points.tree, H),
+  genGroundPoints(CONFIG.points.ground),
+  genStarPoints(CONFIG.points.star)
+];
+
+const TOP_START = parts.reduce((n, [p]) => n + p.length / 3, 0);
+parts.push(genTopStar(CONFIG.points.topstar, H));
+const TOP_END = TOP_START + Math.floor(parts[parts.length - 1][0].length / 3);
+
+const GARLAND_START = parts.reduce((n, [p]) => n + p.length / 3, 0);
+if (CONFIG.points.garland > 0) parts.push(genGarlandPoints(CONFIG.points.garland, H));
+
+const GIFT_START = parts.reduce((n, [p]) => n + p.length / 3, 0);
+if (CONFIG.points.gift > 0) parts.push(genGiftPoints(CONFIG.points.gift, H));
+
+// 灯珠单独放在数组末尾，方便单独放大一遍画光晕
+const ORNA_START = parts.reduce((n, [p]) => n + p.length / 3, 0);
+if (CONFIG.points.ornament > 0) parts.push(genOrnamentPoints(CONFIG.points.ornament, H));
+
+const BAUBLE_START = parts.reduce((n, [p]) => n + p.length / 3, 0);
+if (CONFIG.points.bauble > 0) parts.push(genBaublePoints(CONFIG.points.bauble, H));
+
+const posArr = [], colArr = [];
+for (const [p, c] of parts) {
+  for (let i = 0; i < p.length; i++) posArr.push(p[i]);
+  for (let i = 0; i < c.length; i++) colArr.push(c[i] / 255);
+}
+const POINT_COUNT = posArr.length / 3;
+
+const posBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(posArr), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(loc.aPos);
+gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+
+const colBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(colArr), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(loc.aCol);
+gl.vertexAttribPointer(loc.aCol, 4, gl.FLOAT, false, 0, 0);
+
+/* =====================================================================
+ *  前景 2D 大雪花  —— 对应 init_snow2d() / update_snow2d() / draw_snow2d()
+ * ===================================================================== */
+const snowCanvas = document.getElementById("snow");
+const sctx = snowCanvas.getContext("2d");
+
+let W = 0, Hh = 0, dpr = 1;
+let snow = [];
+
+/* 柔光精灵：尘埃和雪花绽放都用它，避免逐帧建渐变 */
+const glowSprite = (() => {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d");
+  const rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  rg.addColorStop(0,    "rgba(255,255,255,1)");
+  rg.addColorStop(0.22, "rgba(205,235,255,.8)");
+  rg.addColorStop(0.55, "rgba(120,190,255,.25)");
+  rg.addColorStop(1,    "rgba(80,150,255,0)");
+  g.fillStyle = rg;
+  g.beginPath();
+  g.arc(32, 32, 32, 0, TAU);
+  g.fill();
+  return c;
+})();
+
+/* 空气中缓慢上浮的光尘 */
+const MOTE_N = 90;
+let motes = [];
+function initMotes() {
+  motes = [];
+  for (let i = 0; i < MOTE_N; i++) {
+    motes.push({
+      x: uni(0, W), y: uni(0, Hh),
+      r: uni(0.7, 2.0) * (Hh / 900),
+      v: uni(6, 18) * (Hh / 900),
+      sway: uni(0.5, 1.4), ph: rnd() * TAU, a: uni(0.2, 0.65)
+    });
+  }
+}
+
+/* 点击时炸开的雪花粒子 */
+let burst = [];
+function spawnBurst(x, y) {
+  for (let i = 0; i < 46; i++) {
+    const a = rnd() * TAU;
+    const sp = uni(20, 90) * (Hh / 900);
+    burst.push({
+      x, y,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 10,
+      r: uni(1.2, 3.4) * (Hh / 900),
+      life: uni(0.7, 1.5), max: 1.5
+    });
+  }
+}
+
+function newFlake() {
+  const scale = Hh / 900;
+  const y = uni(-80, -10);                      // 起始在画面上方外
+  const speed = uni(30, 45) * scale;            // 速度按画布高度等比缩放
+  const travel = Hh + 80 - y;
+  return {
+    x: uni(0, W),
+    y: y,
+    r: uni(10, 16) * scale,
+    v: speed,
+    life: travel / speed,
+    maxLife: travel / speed
+  };
+}
+
+function initSnow() {
+  snow = [];
+  for (let i = 0; i < CONFIG.points.snow; i++) snow.push(newFlake());
+}
+
+/* 画一朵雪花：5 层同心圆，中心实、外圈虚 —— 复刻原版做法 */
+function drawFlake(f) {
+  const phase = f.life / f.maxLife;
+  let alpha = phase > 0.3 ? 1 : phase / 0.3;
+  alpha = Math.max(0, Math.min(1, alpha));
+
+  const layers = [
+    [f.r * 1.30, alpha / 14],
+    [f.r * 1.00, alpha / 9],
+    [f.r * 0.75, alpha / 5],
+    [f.r * 0.55, alpha / 2.4],
+    [f.r * 0.45, alpha]
+  ];
+
+  for (const [radius, a] of layers) {
+    if (a <= 0.001) continue;
+    sctx.globalAlpha = Math.min(1, a);
+    sctx.beginPath();
+    sctx.arc(f.x, f.y, Math.max(1, radius), 0, TAU);
+    sctx.fill();
+  }
+  sctx.globalAlpha = 1;
+}
+
+sctx.fillStyle = "#ffffff";
+
+/* =====================================================================
+ *  尺寸 / 高清屏适配
+ * ===================================================================== */
+function resize() {
+  W = window.innerWidth;
+  Hh = window.innerHeight;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (W * Hh * dpr * dpr > 5.5e6) dpr = Math.min(dpr, 1.5);   // 4K 屏降一点采样，保证帧率
+
+  for (const c of [glCanvas, snowCanvas]) {
+    c.width = Math.floor(W * dpr);
+    c.height = Math.floor(Hh * dpr);
+    c.style.width = W + "px";
+    c.style.height = Hh + "px";
+  }
+
+  gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+
+  // 2D 雪花画布用 CSS 像素坐标
+  sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  initSnow();   // 尺寸变了重新播撒
+  initMotes();
+}
+
+window.addEventListener("resize", resize);
+resize();
+
+/* =====================================================================
+ *  交互：拖动转树
+ * ===================================================================== */
+let angle = 0;
+let dragging = false;
+let lastX = 0;
+
+let moved = 0;
+glCanvas.addEventListener("pointerdown", (e) => {
+  dragging = true;
+  moved = 0;
+  lastX = e.clientX;
+  glCanvas.setPointerCapture(e.pointerId);
+  glCanvas.style.cursor = "grabbing";
+});
+
+glCanvas.addEventListener("pointermove", (e) => {
+  if (!dragging) return;
+  const dx = e.clientX - lastX;
+  angle += dx * 0.006;
+  moved += Math.abs(dx);
+  lastX = e.clientX;
+});
+
+function endDrag(e) {
+  if (!dragging) return;
+  dragging = false;
+  glCanvas.style.cursor = "grab";
+  if (moved < 10) spawnBurst(e.clientX, e.clientY);   // 位移很小 = 轻点
+}
+glCanvas.addEventListener("pointerup", endDrag);
+glCanvas.addEventListener("pointercancel", endDrag);
+glCanvas.style.cursor = "grab";
+
+/* =====================================================================
+ *  渲染主循环
+ * ===================================================================== */
+gl.clearColor(0, 0, 0, 0);
+gl.disable(gl.DEPTH_TEST);
+gl.enable(gl.BLEND);
+
+let last = performance.now();
+let time = 0;
+let running = true;
+
+document.addEventListener("visibilitychange", () => {
+  running = !document.hidden;
+  if (running) last = performance.now();
+});
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!running) return;
+
+  const dtMs = Math.min(now - last, 50);   // 卡顿时不要跳帧太狠
+  last = now;
+  const dt = dtMs / 1000;
+  time += dt;
+
+  // 自转（按真实时间换算，120Hz 屏也不会变快）
+  if (CONFIG.autoRotate && !dragging) angle += CONFIG.speed * 60 * dt;
+
+  gl.clear(gl.COLOR_BUFFER_BIT);
+
+  gl.uniform1f(loc.uAngle, angle);
+  gl.uniform1f(loc.uAspect, glCanvas.width / glCanvas.height);
+  gl.uniform1f(loc.uSizeScale, (glCanvas.height / 900) * 1.0);
+  gl.uniform1f(loc.uZoom, Math.max(0.62, Math.min(1, (glCanvas.width / glCanvas.height) / 1.35)));
+  gl.uniform1f(loc.uTime, time);
+  gl.uniform1f(loc.uTwinkle, CONFIG.twinkle);
+
+  /* 第一遍：放大的柔光点，加色混合 → 灯光的辉光 */
+  const breathe = 1 + CONFIG.breathe * Math.sin(time * 0.9);
+
+  if (CONFIG.bloom > 0) {
+    gl.uniform1f(loc.uSizeMul, 2.8);
+    gl.uniform1f(loc.uAlpha, CONFIG.bloom * breathe);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.drawArrays(gl.POINTS, 0, POINT_COUNT);
+  }
+
+  /* 第二遍：正常大小的实点，透明混合 → 粒子本体 */
+  gl.uniform1f(loc.uSizeMul, 1.0);
+  gl.uniform1f(loc.uAlpha, CONFIG.glow);
+  gl.uniform1f(loc.uDepthMix, 1.0);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);   // 片元已预乘 alpha
+  gl.drawArrays(gl.POINTS, 0, TOP_START);
+  gl.drawArrays(gl.POINTS, TOP_END, POINT_COUNT - TOP_END);
+
+  /* --- 树顶星星：不受景深压暗影响，单独画一遍 + 一圈暖光 --- */
+  if (CONFIG.points.topstar > 0) {
+    gl.uniform1f(loc.uDepthMix, 0.0);
+    gl.drawArrays(gl.POINTS, TOP_START, TOP_END - TOP_START);
+    gl.uniform1f(loc.uSizeMul, 2.2);
+    gl.uniform1f(loc.uAlpha, 0.07 * breathe);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.drawArrays(gl.POINTS, TOP_START, TOP_END - TOP_START);
+    gl.uniform1f(loc.uSizeMul, 1.0);
+    gl.uniform1f(loc.uAlpha, CONFIG.glow);
+    gl.uniform1f(loc.uDepthMix, 1.0);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  /* --- 灯珠：再叠一层放大 3 倍加色光晕 --- */
+  if (CONFIG.points.ornament > 0) {
+    gl.uniform1f(loc.uSizeMul, 3.0);
+    gl.uniform1f(loc.uAlpha, 0.22 * breathe);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.drawArrays(gl.POINTS, ORNA_START, CONFIG.points.ornament);
+  }
+
+  /* --- 圣诞球外的一圈柔光 --- */
+  if (CONFIG.points.bauble > 0) {
+    gl.uniform1f(loc.uSizeMul, 3.2);
+    gl.uniform1f(loc.uAlpha, 0.12 * breathe);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.drawArrays(gl.POINTS, BAUBLE_START, CONFIG.points.bauble);
+  }
+
+  /* --- 礼物盒：再画一遍放大版，盒子才不显空 --- */
+  if (CONFIG.points.gift > 0) {
+    gl.uniform1f(loc.uSizeMul, 1.7);
+    gl.uniform1f(loc.uAlpha, 0.92);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.POINTS, GIFT_START, CONFIG.points.gift);
+  }
+
+  /* --- 圣诞球：正常混合、放大一点，红金绿才看得出来 --- */
+  if (CONFIG.points.bauble > 0) {
+    gl.uniform1f(loc.uSizeMul, 2.6);
+    gl.uniform1f(loc.uAlpha, 0.98);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.POINTS, BAUBLE_START, CONFIG.points.bauble);
+  }
+
+  /* --- 前景雪花 --- */
+  sctx.clearRect(0, 0, W, Hh);
+  for (const f of snow) {
+    f.y += f.v * dt;
+    f.life -= dt;
+    if (f.life <= 0 || f.y > Hh + 50) {
+      const nf = newFlake();
+      nf.x = uni(0, W);
+      f.x = nf.x; f.y = nf.y; f.r = nf.r; f.v = nf.v; f.life = nf.life; f.maxLife = nf.maxLife;
+    }
+    drawFlake(f);
+  }
+
+  /* 光尘与雪花绽放：叠加混合，冰雪的微光 */
+  sctx.globalCompositeOperation = "lighter";
+
+  for (const m of motes) {
+    m.y -= m.v * dt;
+    m.x += Math.sin(time * 0.8 + m.ph) * m.sway;
+    if (m.y < -30) { m.y = Hh + 20; m.x = uni(0, W); }
+    const d = m.r * 7;
+    sctx.globalAlpha = m.a * (0.7 + 0.3 * Math.sin(time * 2 + m.ph));
+    sctx.drawImage(glowSprite, m.x - d, m.y - d, d * 2, d * 2);
+  }
+
+  for (let i = burst.length - 1; i >= 0; i--) {
+    const b = burst[i];
+    b.life -= dt;
+    if (b.life <= 0) { burst.splice(i, 1); continue; }
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.vy += 26 * dt;
+    const d = b.r * 8;
+    sctx.globalAlpha = Math.max(0, b.life / b.max) * 0.9;
+    sctx.drawImage(glowSprite, b.x - d, b.y - d, d * 2, d * 2);
+  }
+
+  sctx.globalAlpha = 1;
+  sctx.globalCompositeOperation = "source-over";
+}
+
+requestAnimationFrame(frame);
+
+/* 提示语几秒后淡出 */
+setTimeout(() => document.getElementById("hint").classList.add("hide"), 6000);
+</script>
+</body>
+</html>
