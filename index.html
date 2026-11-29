@@ -158,7 +158,7 @@
   <span class="line2" id="line2">2026</span>
 </div>
 
-<div id="hint">拖动旋转 · 轻点会让雪花绽开</div>
+<div id="hint">拖动旋转 · 轻点让树重新旋出来</div>
 <div id="credit">ZekangLi-Zico / Christmas-Tree · 冰蓝版</div>
 
 <div id="fallback">
@@ -596,24 +596,47 @@ uniform float uTime;
 uniform float uTwinkle;
 uniform float uSizeMul;    // 光晕那一遍会放大 2~3 倍
 uniform float uDepthMix;   // 1=带前后景深压暗，0=平涂（星星用）
+uniform float uAssemble;   // 0=还没归位（旋涡中），1=已成形
 varying vec4 vCol;
 
 const float CAM_DIST   = ${CONFIG.camDist.toFixed(1)};
 const float CAM_HEIGHT = ${CONFIG.camHeight.toFixed(1)};
 const float PITCH      = ${CONFIG.pitch.toFixed(2)};
+const float TREE_H     = ${CONFIG.treeHeight.toFixed(1)};
 
 void main() {
-  /* --- 绕 Y 轴旋转 --- */
-  float cosA = cos(uAngle);
-  float sinA = sin(uAngle);
-  float xz = aPos.x * cosA - aPos.z * sinA;
-  float zz = aPos.x * sinA + aPos.z * cosA;
+  /* --- 粒子聚拢：一开始在外圈高速旋转，几秒内旋进树形 --- */
+  float h1 = fract(sin(dot(aPos.xyz, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  float h2 = fract(sin(dot(aPos.xzy, vec3(4.898, 7.230, 13.719))) * 23458.5453);
+
+  float rad = length(aPos.xz);
+  float ang = atan(aPos.z, aPos.x + 1e-5);
+
+  /* 从下往上「旋」出来：越低的粒子越早归位；没归位的先贴着轴心转 */
+  float hv = clamp(aPos.y / TREE_H, 0.0, 1.0);
+  float stag = clamp((uAssemble * 1.25 - hv * 0.62) / 0.52, 0.0, 1.0);
+  float e = pow(stag, 0.72);
+
+  float rad2 = rad * (0.22 + 0.78 * e);
+  float ang2 = ang + (1.0 - e) * (1.4 + 2.8 * h1);
+
+  /* 没归位的粒子先不画，树才像是被"旋出来"，不会留一根亮轴 */
+  float vis = (hv > 1.0) ? smoothstep(0.86, 0.99, uAssemble) : smoothstep(0.02, 0.34, e);
+
+  vec3 basePos = vec3(cos(ang2) * rad2, aPos.y, sin(ang2) * rad2);
+
+  /* --- 绕 Y 轴旋转：聚拢时转得更快，成形后回落到正常速度 --- */
+  float spinA = uAngle * (1.0 + (1.0 - uAssemble) * 2.4);
+  float cosA = cos(spinA);
+  float sinA = sin(spinA);
+  float xz = basePos.x * cosA - basePos.z * sinA;
+  float zz = basePos.x * sinA + basePos.z * cosA;
 
   /* --- 俯仰角 → 相机坐标 --- */
   float cp = cos(PITCH);
   float sp = sin(PITCH);
-  float yp = aPos.y * cp - zz * sp;
-  float zp = aPos.y * sp + zz * cp;
+  float yp = basePos.y * cp - zz * sp;
+  float zp = basePos.y * sp + zz * cp;
 
   zp += CAM_DIST;
   yp -= CAM_HEIGHT;
@@ -648,7 +671,7 @@ void main() {
   float shade = mix(1.0, 0.42 + 0.58 * ds, uDepthMix);
   vec3 tint = mix(vec3(1.0), mix(vec3(0.55, 0.72, 1.0), vec3(1.0), ds), uDepthMix);   // 背面偏冷蓝
 
-  vCol = vec4(aCol.rgb * tw * shade * tint, 1.0);
+  vCol = vec4(aCol.rgb * tw * shade * tint, vis);
 }`;
 
 const FS = `
@@ -663,7 +686,7 @@ void main() {
 
   // 中心亮、边缘柔
   float soft = smoothstep(0.5, 0.40, d);
-  float a = uAlpha * soft;
+  float a = uAlpha * soft * vCol.a;
   gl_FragColor = vec4(vCol.rgb * a, a);   // 预乘 alpha，两种混合模式都能用
 }`;
 
@@ -697,7 +720,8 @@ const loc = {
   uTwinkle:   gl.getUniformLocation(prog, "uTwinkle"),
   uSizeMul:   gl.getUniformLocation(prog, "uSizeMul"),
   uAlpha:     gl.getUniformLocation(prog, "uAlpha"),
-  uDepthMix:  gl.getUniformLocation(prog, "uDepthMix")
+  uDepthMix:  gl.getUniformLocation(prog, "uDepthMix"),
+  uAssemble:  gl.getUniformLocation(prog, "uAssemble")
 };
 
 /* =====================================================================
@@ -905,7 +929,7 @@ function endDrag(e) {
   if (!dragging) return;
   dragging = false;
   glCanvas.style.cursor = "grab";
-  if (moved < 10) spawnBurst(e.clientX, e.clientY);   // 位移很小 = 轻点
+  if (moved < 10) { spawnBurst(e.clientX, e.clientY); replayAssemble(); }   // 位移很小 = 轻点
 }
 glCanvas.addEventListener("pointerup", endDrag);
 glCanvas.addEventListener("pointercancel", endDrag);
@@ -921,6 +945,11 @@ gl.enable(gl.BLEND);
 let last = performance.now();
 let time = 0;
 let running = true;
+
+const ASSEMBLE_DUR = 3.2;          // 聚拢用时（秒）
+let assembleWall = 0;              // 从散开到成形的起点（真实时间）
+function replayAssemble() { assembleWall = performance.now(); }
+
 
 document.addEventListener("visibilitychange", () => {
   running = !document.hidden;
@@ -947,6 +976,9 @@ function frame(now) {
   gl.uniform1f(loc.uZoom, Math.max(0.62, Math.min(1, (glCanvas.width / glCanvas.height) / 1.35)));
   gl.uniform1f(loc.uTime, time);
   gl.uniform1f(loc.uTwinkle, CONFIG.twinkle);
+
+  const kA = Math.min(1, Math.max(0, (now - assembleWall) / (ASSEMBLE_DUR * 1000)));
+  gl.uniform1f(loc.uAssemble, kA);
 
   /* 第一遍：放大的柔光点，加色混合 → 灯光的辉光 */
   const breathe = 1 + CONFIG.breathe * Math.sin(time * 0.9);
