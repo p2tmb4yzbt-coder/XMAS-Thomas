@@ -11,10 +11,10 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: #01060d;
+    background: #03060f;
     /* 深蓝夜空：灯塔式的冷色晕 */
     background-image:
-      radial-gradient(130% 85% at 50% 42%, #0b2138 0%, #061424 42%, #01060d 100%),
+      radial-gradient(130% 85% at 50% 42%, #0b1d34 0%, #050f20 42%, #03060f 100%),
       radial-gradient(62% 42% at 50% 94%, rgba(255, 176, 96, .14) 0%, rgba(255, 150, 70, .05) 45%, transparent 72%);
   }
 
@@ -77,7 +77,7 @@
     font-size: clamp(20px, 4.6vh, 46px);
     line-height: 1.2;
     letter-spacing: .16em;
-    color: #f4faff;
+    color: #eef7ff;
     text-shadow: 0 0 14px rgba(150, 210, 255, .75), 0 0 42px rgba(70, 150, 255, .35);
     white-space: nowrap;
   }
@@ -256,16 +256,16 @@ function genTreePoints(n, H) {
 
     // 冷蓝 → 冰白：底部深一档，顶部亮起来
     const t2 = Math.min(1, h);
-    let cr = 96 + 62 * t2 + 20 * boost,
-        cg = 180 + 44 * t2 + 6 * boost,
-        cb = 255;
+    let cr = 44 + 64 * t2 + 18 * boost,
+        cg = 152 + 82 * t2 + 10 * boost,
+        cb = 236 + 19 * t2;
 
     cr = Math.min(255, cr + irnd(-14, 16));
     cg = Math.min(255, cg + irnd(-10, 12));
 
     if (rnd() < 0.07) {                       // 少量更亮的冷白灯点
-      cr = 210 + irnd(0, 25);
-      cg = 238 + irnd(0, 12);
+      cr = 198 + irnd(0, 30);
+      cg = 236 + irnd(0, 14);
       cb = 255;
     } else if (rnd() < 0.10) {                // 暖金小灯泡
       cr = 255; cg = 206 + irnd(-8, 14); cb = 132 + irnd(-10, 24);
@@ -294,9 +294,9 @@ function genTreePoints(n, H) {
     const t2 = Math.min(1, h);
     pos.push(x, y, z);
     col.push(
-      Math.min(235, 78 + 52 * t2 + irnd(-10, 12)),
-      Math.min(245, 150 + 44 * t2 + irnd(-10, 12)),
-      248, rnd()
+      Math.min(200, 26 + 46 * t2 + irnd(-8, 10)),
+      Math.min(250, 100 + 70 * t2 + irnd(-8, 10)),
+      Math.min(255, 168 + 70 * t2 + irnd(-8, 10)), rnd()
     );
   }
 
@@ -318,12 +318,12 @@ function genGroundPoints(n) {
     pos.push(Math.cos(theta) * r, -0.25, Math.sin(theta) * r);
 
     if (rnd() < 0.15) {
-      const c = irnd(235, 255);
-      col.push(c, c, 255, rnd());
+      const c = irnd(180, 225);
+      col.push(c, Math.min(255, c + 40), 255, rnd());
     } else if (rnd() < 0.05) {
       col.push(255, irnd(185, 215), irnd(120, 150), rnd());   // 金色烛点
     } else {
-      col.push(irnd(70, 125), irnd(150, 200), 255, rnd());
+      col.push(irnd(18, 58), irnd(104, 168), irnd(168, 226), rnd());
     }
   }
   return [pos, col];
@@ -337,7 +337,7 @@ function genStarPoints(n) {
   for (let i = 0; i < n; i++) {
     pos.push(uni(-18, 18), uni(3, 18), uni(-18, 18));
     const b = irnd(210, 250);
-    col.push(b, Math.min(255, b + irnd(0, 30)), 255, rnd());
+    col.push(Math.min(255, b - 50), Math.min(255, b - 12), 255, rnd());
   }
   return [pos, col];
 }
@@ -393,12 +393,12 @@ function genOrnamentPoints(n, H) {
     const r = baseR * uni(0.92, 1.10);
 
     const pick = rnd();
-    if (pick < 0.42)      col.push(210, 238, 255, rnd());   // 冰白（主色）
-    else if (pick < 0.72) col.push(120, 190, 255, rnd());   // 深蓝
+    if (pick < 0.42)      col.push(198, 238, 255, rnd());   // 冰白（主色）
+    else if (pick < 0.72) col.push(30, 112, 226, rnd());    // 深蓝
     else if (pick < 0.78) col.push(255, 255, 255, rnd());   // 纯白高光
     else if (pick < 0.88) col.push(255, 206, 118, rnd());   // 香槟金
     else if (pick < 0.94) col.push(255, 96, 104, rnd());    // 圣诞红
-    else                  col.push(122, 226, 158, rnd());   // 松枝绿
+    else                  col.push(108, 224, 156, rnd());   // 松枝绿
 
     pos.push(Math.cos(angle) * r, y, Math.sin(angle) * r);
   }
@@ -417,7 +417,7 @@ function genBaublePoints(n, H) {
     [255, 84, 92],
     [96, 220, 142],    // 松枝绿
     [96, 220, 142],
-    [206, 238, 255]    // 冰白（跟主色呼应）
+    [198, 238, 255]    // 冰白（跟主色呼应）
   ];
   for (let i = 0; i < n; i++) {
     const h = uni(0.10, 0.90);
@@ -468,8 +468,8 @@ function genTopStar(n, H) {
     pos.push(x, CY + y, z);
     col.push(
       255,
-      Math.round(206 - 26 * d) + irnd(-5, 6),
-      Math.round(126 - 28 * d) + irnd(-6, 8),
+      Math.round(196 - 20 * d) + irnd(-6, 6),
+      Math.round(104 - 26 * d) + irnd(-6, 8),
       rnd()
     );
   }
@@ -561,7 +561,7 @@ function genSnowField(n) {
     const h = -0.32 + Math.sin(a * 3.1) * 0.12 + uni(-0.16, 0.16);
     pos.push(Math.cos(a) * rad, h, Math.sin(a) * rad);
     const b = Math.round(74 + 86 * Math.random() - rad * 4.4);
-    col.push(Math.max(46, b - 18), Math.max(66, b), 200 + irnd(0, 55), rnd());
+    col.push(Math.max(26, Math.round(b * 0.30)), Math.max(70, Math.round(b * 0.62)), Math.min(255, b + 30), rnd());
   }
   return [pos, col];
 }
@@ -787,9 +787,9 @@ const glowSprite = (() => {
   const g = c.getContext("2d");
   const rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   rg.addColorStop(0,    "rgba(255,255,255,1)");
-  rg.addColorStop(0.22, "rgba(205,235,255,.8)");
-  rg.addColorStop(0.55, "rgba(120,190,255,.25)");
-  rg.addColorStop(1,    "rgba(80,150,255,0)");
+  rg.addColorStop(0.22, "rgba(206,232,255,.8)");
+  rg.addColorStop(0.55, "rgba(118,188,255,.25)");
+  rg.addColorStop(1,    "rgba(70,140,255,0)");
   g.fillStyle = rg;
   g.beginPath();
   g.arc(32, 32, 32, 0, TAU);
