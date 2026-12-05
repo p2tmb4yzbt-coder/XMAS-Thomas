@@ -177,7 +177,7 @@
  * ===================================================================== */
 const CONFIG = {
   line1: "Merry Christmas",
-  line2: "Thomas",          // 收树的人
+  line2: "",                // 留空 = 不显示署名
 
   treeHeight: 12.0,       // TREE_HEIGHT
   camDist:    15.3,       // CAM_DIST
@@ -191,7 +191,7 @@ const CONFIG = {
     heart:  1000,
     ornament: 120,       // 树上较大的冰蓝灯珠（额外加一层光晕）
     bauble:  30,         // 金/红/绿圣诞球，单独一遍画，颜色不会被蓝光吃掉
-    topstar: 1200,       // 树顶金色星星
+    topstar: 0,          // 树顶星星改由 2D 精灵绘制（下面 starSprite）
     garland: 4600,        // 金色花环
     gift:       0,       // 树下的礼物盒
     snowfield: 2000,     // 雪地
@@ -209,6 +209,7 @@ const CONFIG = {
 /* 文字 */
 document.getElementById("line1").textContent = CONFIG.line1;
 document.getElementById("line2").textContent = CONFIG.line2;
+if (!CONFIG.line2) document.getElementById("line2").style.display = "none";
 
 /* =====================================================================
  *  工具函数
@@ -797,6 +798,91 @@ const glowSprite = (() => {
   return c;
 })();
 
+/* 树顶星：一张锐利的金色五角星精灵，取代原来那团模糊的粒子星星 */
+const starSprite = (() => {
+  const S = 512, R = 118, r = R * 0.40;
+  const c = document.createElement("canvas");
+  c.width = c.height = S;
+  const g = c.getContext("2d");
+  const cx = S / 2, cy = S / 2;
+
+  const halo = g.createRadialGradient(cx, cy, 0, cx, cy, S * 0.5);
+  halo.addColorStop(0,    "rgba(255,228,164,.55)");
+  halo.addColorStop(0.18, "rgba(255,198,110,.30)");
+  halo.addColorStop(0.46, "rgba(255,164,72,.11)");
+  halo.addColorStop(1,    "rgba(255,140,50,0)");
+  g.fillStyle = halo;
+  g.beginPath(); g.arc(cx, cy, S * 0.5, 0, TAU); g.fill();
+
+  const pts = [];
+  for (let k = 0; k < 10; k++) {
+    const a = -Math.PI / 2 + k * Math.PI / 5;
+    const rad = (k % 2 === 0) ? R : r;
+    pts.push([cx + Math.cos(a) * rad, cy + Math.sin(a) * rad]);
+  }
+
+  const shape = () => {
+    g.beginPath();
+    pts.forEach(([x, y], i) => { if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+    g.closePath();
+  };
+
+  const fill = g.createRadialGradient(cx, cy - 16, 4, cx, cy, R * 1.08);
+  fill.addColorStop(0,    "rgba(255,255,248,1)");
+  fill.addColorStop(0.32, "rgba(255,241,198,1)");
+  fill.addColorStop(0.70, "rgba(255,207,118,1)");
+  fill.addColorStop(1,    "rgba(255,180,76,1)");
+  shape();
+  g.fillStyle = fill;
+  g.shadowColor = "rgba(255,202,112,.9)";
+  g.shadowBlur = 22;
+  g.fill();
+  g.shadowBlur = 0;
+
+  g.strokeStyle = "rgba(255,249,224,.72)";
+  g.lineWidth = 1.6;
+  g.stroke();
+
+  const core = g.createRadialGradient(cx, cy - 6, 0, cx, cy, R * 0.44);
+  core.addColorStop(0, "rgba(255,255,255,.92)");
+  core.addColorStop(1, "rgba(255,241,202,0)");
+  g.fillStyle = core;
+  g.beginPath(); g.arc(cx, cy, R * 0.44, 0, TAU); g.fill();
+
+  return c;
+})();
+
+/* 只含径向光晕的贴图：用来在大范围铺一层柔和的金光 */
+const starHalo = (() => {
+  const S = 256;
+  const c = document.createElement("canvas");
+  c.width = c.height = S;
+  const g = c.getContext("2d");
+  const rg = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  rg.addColorStop(0,    "rgba(255,226,168,.85)");
+  rg.addColorStop(0.22, "rgba(255,196,112,.42)");
+  rg.addColorStop(0.52, "rgba(255,164,72,.15)");
+  rg.addColorStop(1,    "rgba(255,140,50,0)");
+  g.fillStyle = rg;
+  g.beginPath(); g.arc(S / 2, S / 2, S / 2, 0, TAU); g.fill();
+  return c;
+})();
+
+/* 把树顶那个世界坐标投到屏幕上，让星星永远准确落在树尖 */
+const starPos = { x: 0, y: 0, r: 0 };
+function projectTopStar() {
+  const cp = Math.cos(CONFIG.pitch), sp = Math.sin(CONFIG.pitch);
+  const wy = CONFIG.treeHeight + 0.94;
+  const zp = wy * sp + CONFIG.camDist;
+  const yp = wy * cp - CONFIG.camHeight;
+  const f = (900 * 0.63) / zp;
+  const Y = 450 - yp * f;
+  const zoom = Math.max(0.62, Math.min(1, (W / Hh) / 1.35));
+  starPos.x = W / 2;
+  starPos.y = (1 - (1 - Y / 450) * zoom) * Hh / 2;
+  starPos.r = 1.02 * f * zoom * (Hh / 900);
+}
+
 /* 空气中缓慢上浮的光尘 */
 const MOTE_N = 90;
 let motes = [];
@@ -1079,6 +1165,20 @@ function frame(now) {
     const d = b.r * 8;
     sctx.globalAlpha = Math.max(0, b.life / b.max) * 0.9;
     sctx.drawImage(glowSprite, b.x - d, b.y - d, d * 2, d * 2);
+  }
+
+  /* 树顶星：跟随聚拢进度浮现，缓慢明暗呼吸 */
+  projectTopStar();
+  const starVis = Math.max(0, Math.min(1, (kA - 0.70) / 0.26));
+  if (starVis > 0) {
+    const R = starPos.r * (0.86 + 0.14 * starVis) * (1 + 0.015 * Math.sin(time * 1.3));
+    const size = R * 4.34;
+    const twk = 0.90 + 0.10 * Math.sin(time * 2.0);
+    const hsz = size * 2.35;
+    sctx.globalAlpha = starVis * twk * 0.42;
+    sctx.drawImage(starHalo, starPos.x - hsz / 2, starPos.y - hsz / 2, hsz, hsz);
+    sctx.globalAlpha = starVis * twk;
+    sctx.drawImage(starSprite, starPos.x - size / 2, starPos.y - size / 2, size, size);
   }
 
   sctx.globalAlpha = 1;
